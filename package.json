@@ -1,0 +1,36 @@
+{
+  "name": "yoke",
+  "version": "0.1.0",
+  "description": "Developer productivity CLI for workspace management",
+  "type": "module",
+  "bin": {
+    "yoke": "./bin/yoke.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scbedd/yoke.git"
+  },
+  "keywords": [
+    "cli",
+    "workspace",
+    "productivity"
+  ],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/scbedd/yoke/issues"
+  },
+  "homepage": "https://github.com/scbedd/yoke#readme",
+  "dependencies": {
+    "commander": "^14.0.3"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.5"
+  }
+}

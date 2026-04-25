@@ -1,0 +1,70 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+
+let tmpDir;
+let originalHome;
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoke-ws-test-'));
+  originalHome = process.env.HOME;
+  process.env.HOME = tmpDir;
+});
+
+afterEach(() => {
+  process.env.HOME = originalHome;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+/** Helper: run yoke CLI and capture stdout */
+function runYoke(...args) {
+  const bin = path.resolve('bin/yoke.js');
+  return execSync(`node ${bin} ${args.join(' ')}`, {
+    encoding: 'utf-8',
+    env: { ...process.env, HOME: tmpDir },
+  }).trim();
+}
+
+describe('workspace commands', () => {
+  it('workspace resume with no workspaces shows message', () => {
+    const out = runYoke('workspace', 'resume');
+    expect(out).toBe('No workspaces.');
+  });
+
+  it('workspace create requires workspaceRoot', () => {
+    expect(() => runYoke('workspace', 'create', '-R', 'foo/bar')).toThrow();
+  });
+
+  it('workspace create + resume round-trip', () => {
+    // Set up: create a source repo to clone from
+    const sourceRepo = path.join(tmpDir, 'source-repo');
+    fs.mkdirSync(sourceRepo);
+    execSync('git init -b main && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m init', { cwd: sourceRepo, stdio: 'pipe' });
+
+    // Configure yoke
+    const wsRoot = path.join(tmpDir, 'workspaces');
+    runYoke('config', 'set', `workspaceRoot=${wsRoot}`);
+
+    // Add repo mapping manually via settings
+    const settingsPath = path.join(tmpDir, '.yoke', 'settings.json');
+    const data = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    data.repos['test/repo'] = sourceRepo;
+    fs.writeFileSync(settingsPath, JSON.stringify(data, null, 2));
+
+    // Create workspace
+    const cdOutput = runYoke('workspace', 'create', '-R', 'test/repo');
+    expect(cdOutput).toMatch(/^cd /);
+
+    // Resume should list it
+    const listOutput = runYoke('workspace', 'resume');
+    expect(listOutput).toContain('test/repo');
+    expect(listOutput).toContain('(last)');
+
+    // Resume last should output cd
+    const lastOutput = runYoke('workspace', 'resume', 'last');
+    expect(lastOutput).toMatch(/^cd /);
+    expect(lastOutput).toBe(cdOutput);
+  });
+});

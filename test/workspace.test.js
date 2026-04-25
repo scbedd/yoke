@@ -28,9 +28,8 @@ function runYoke(...args) {
 }
 
 describe('workspace commands', () => {
-  it('workspace resume with no workspaces shows message', () => {
-    const out = runYoke('workspace', 'resume');
-    expect(out).toBe('No workspaces.');
+  it('workspace resume with no workspaces throws', () => {
+    expect(() => runYoke('workspace', 'resume')).toThrow();
   });
 
   it('workspace create requires workspaceRoot', () => {
@@ -57,14 +56,19 @@ describe('workspace commands', () => {
     const cdOutput = runYoke('workspace', 'create', '-R', 'test/repo');
     expect(cdOutput).toMatch(/^cd /);
 
-    // Resume should list it
-    const listOutput = runYoke('workspace', 'resume');
-    expect(listOutput).toContain('test/repo');
-    expect(listOutput).toContain('(last)');
+    // Bare resume should cd (same as resume last)
+    const resumeOutput = runYoke('workspace', 'resume');
+    expect(resumeOutput).toMatch(/^cd /);
+    expect(resumeOutput).toBe(cdOutput);
 
-    // Resume last should output cd
+    // Resume last should also work
     const lastOutput = runYoke('workspace', 'resume', 'last');
     expect(lastOutput).toMatch(/^cd /);
     expect(lastOutput).toBe(cdOutput);
+
+    // List should show the workspace
+    const listOutput = runYoke('workspace', 'list');
+    // list outputs to stderr, stdout should be empty
+    expect(listOutput).toBe('');
   });
 });

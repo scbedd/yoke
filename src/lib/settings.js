@@ -89,6 +89,23 @@ export function clearSettings() {
   }
 }
 
+/**
+ * Resolves a repoId case-insensitively against registered repos.
+ * Returns the canonical repoId as stored, or throws.
+ * @param {string} input
+ * @returns {{ repoId: string, localPath: string }}
+ */
+export function resolveRepo(input) {
+  const data = loadSettings();
+  // Exact match first
+  if (data.repos[input]) return { repoId: input, localPath: data.repos[input] };
+  // Case-insensitive fallback
+  const lower = input.toLowerCase();
+  const match = Object.entries(data.repos).find(([k]) => k.toLowerCase() === lower);
+  if (!match) throw new ConfigError(`Repo "${input}" not found. Run: yoke config repo add <path>`);
+  return { repoId: match[0], localPath: match[1] };
+}
+
 /** @returns {string} */
 export function getSettingsPath() {
   return settingsPath();

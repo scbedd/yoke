@@ -71,4 +71,46 @@ describe('workspace commands', () => {
     // list outputs to stderr, stdout should be empty
     expect(listOutput).toBe('');
   });
+
+  it('workspace create resolves repoIds case-insensitively', () => {
+    const sourceRepo = path.join(tmpDir, 'source-repo');
+    fs.mkdirSync(sourceRepo);
+    execSync('git init -b main && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m init', { cwd: sourceRepo, stdio: 'pipe' });
+
+    const wsRoot = path.join(tmpDir, 'workspaces');
+    runYoke('config', 'set', `workspaceRoot=${wsRoot}`);
+
+    const settingsPath = path.join(tmpDir, '.yoke', 'settings.json');
+    const data = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    data.repos['Microsoft/mcp'] = sourceRepo;
+    fs.writeFileSync(settingsPath, JSON.stringify(data, null, 2));
+
+    // Should resolve despite wrong casing
+    const cdOutput = runYoke('workspace', 'create', '-R', 'microsoft/MCP');
+    expect(cdOutput).toMatch(/^cd /);
+
+    // Workspace dir should use canonical casing
+    const wsDir = cdOutput.replace('cd ', '');
+    expect(fs.existsSync(path.join(wsDir, 'Microsoft-mcp'))).toBe(true);
+  });
+
+  it('workspace create validates all repos before creating workspace', () => {
+    const sourceRepo = path.join(tmpDir, 'source-repo');
+    fs.mkdirSync(sourceRepo);
+    execSync('git init -b main && git config user.email "test@test.com" && git config user.name "Test" && git commit --allow-empty -m init', { cwd: sourceRepo, stdio: 'pipe' });
+
+    const wsRoot = path.join(tmpDir, 'workspaces');
+    runYoke('config', 'set', `workspaceRoot=${wsRoot}`);
+
+    const settingsPath = path.join(tmpDir, '.yoke', 'settings.json');
+    const data = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    data.repos['valid/repo'] = sourceRepo;
+    fs.writeFileSync(settingsPath, JSON.stringify(data, null, 2));
+
+    // Should fail without creating workspace dir
+    expect(() => runYoke('workspace', 'create', '-R', 'valid/repo', 'bogus/repo')).toThrow();
+
+    // No workspace directories should have been created
+    expect(fs.existsSync(wsRoot)).toBe(false);
+  });
 });

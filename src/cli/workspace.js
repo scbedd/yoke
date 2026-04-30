@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadSettings, saveSettings, getSetting, storeSetting } from '../lib/settings.js';
+import { loadSettings, saveSettings, getSetting, storeSetting, resolveRepo } from '../lib/settings.js';
 import { cloneLocal, resetToMain } from '../lib/git.js';
 import { ConfigError } from '../lib/errors.js';
 import { step, info, dim, green, bold, cyan, yellow } from '../lib/ui.js';
@@ -36,6 +36,11 @@ export function registerWorkspaceCommands(program) {
       const workspaceRoot = data.settings.workspaceRoot;
       if (!workspaceRoot) throw new ConfigError('workspaceRoot not set. Run: yoke config set workspaceRoot=<path>');
 
+      const repoIds = /** @type {string[]} */ (opts.repos);
+
+      // Resolve all repos upfront before creating anything
+      const resolved = repoIds.map(id => resolveRepo(id));
+
       const guid = crypto.randomUUID();
       const wsPath = path.join(workspaceRoot, guid);
 
@@ -43,22 +48,17 @@ export function registerWorkspaceCommands(program) {
       fs.mkdirSync(wsPath, { recursive: true });
       done();
 
-      const repoIds = /** @type {string[]} */ (opts.repos);
-
       /** @type {{ repoId: string, relPath: string }[]} */
       const mappings = [];
 
       info('Cloning repos locally...');
-      for (const repoId of repoIds) {
-        const sourcePath = data.repos[repoId];
-        if (!sourcePath) throw new ConfigError(`Repo "${repoId}" not found. Run: yoke config repo add <path>`);
-
+      for (const { repoId, localPath } of resolved) {
         const dirName = repoId.replace(/\//g, '-');
         const relPath = `./${dirName}`;
         const targetPath = path.join(wsPath, dirName);
 
         done = step(`  ${repoId} → ${relPath}`);
-        cloneLocal(sourcePath, targetPath);
+        cloneLocal(localPath, targetPath);
         resetToMain(targetPath);
         done();
 

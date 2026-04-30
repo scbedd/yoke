@@ -45,22 +45,32 @@ export function registerWorkspaceCommands(program) {
 
       const repoIds = /** @type {string[]} */ (opts.repos);
 
+      /** @type {{ repoId: string, relPath: string }[]} */
+      const mappings = [];
+
       info('Cloning repos locally...');
       for (const repoId of repoIds) {
         const sourcePath = data.repos[repoId];
         if (!sourcePath) throw new ConfigError(`Repo "${repoId}" not found. Run: yoke config repo add <path>`);
 
         const dirName = repoId.replace(/\//g, '-');
+        const relPath = `./${dirName}`;
         const targetPath = path.join(wsPath, dirName);
 
-        done = step(`  ${sourcePath} → ${targetPath}`);
+        done = step(`  ${repoId} → ${relPath}`);
         cloneLocal(sourcePath, targetPath);
         resetToMain(targetPath);
         done();
+
+        mappings.push({ repoId, relPath });
       }
 
-      // Touch prompt.md
-      fs.writeFileSync(path.join(wsPath, 'prompt.md'), '');
+      // Write workspace_map.md
+      const mapLines = ['# Workspace Map', '', ...mappings.map(m => `- \`${m.relPath}\` → ${m.repoId}`), ''];
+      fs.writeFileSync(path.join(wsPath, 'workspace_map.md'), mapLines.join('\n'));
+
+      // Write prompt.md
+      fs.writeFileSync(path.join(wsPath, 'prompt.md'), '- workspace structure defined in workspace_map.md\n');
 
       // Record workspace
       data.workspaces[guid] = {

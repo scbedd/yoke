@@ -1,3 +1,5 @@
 - Never commit for me
 - Terse changes are good changes
-- Instead of getting in the weeks with increasingly esoteric IF checks for various situations in code, I'd rather you err on the side of terse with early and explicit throwing
+- Instead of getting in the weeks with increasingly esoteric IF checks for various situations in code, I'd rather you err on the side of terse with early and explicit throwing when handling edge cases
+- Always update the README.md if your change touched a cli command
+- NEVER COMMIT FOR ME

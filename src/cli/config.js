@@ -1,8 +1,9 @@
 import { Command } from 'commander';
 import readline from 'node:readline';
 import path from 'node:path';
-import { storeSetting, getSetting, addRepo, updateRepo, removeRepo, clearSettings, getRepos, loadSettings } from '../lib/settings.js';
+import { storeSetting, getSetting, addRepo, updateRepo, removeRepo, clearSettings, getRepos, loadSettings, saveSettings } from '../lib/settings.js';
 import { deriveRepoId } from '../lib/git.js';
+import { ConfigError } from '../lib/errors.js';
 
 /**
  * Prompts the user for a value.
@@ -130,6 +131,67 @@ export function registerConfigCommands(program) {
       }
       for (const [id, p] of entries) {
         console.log(`${id} → ${p}`);
+      }
+    });
+
+  // yoke config association <verb> (#1)
+  const association = config
+    .command('association')
+    .description('Manage named repo group associations');
+
+  association
+    .command('add')
+    .description('Create a named association of repos')
+    .argument('<name>', 'association name')
+    .argument('<repoIds...>', 'repo identifiers to group')
+    .action((name, repoIds) => {
+      const data = loadSettings();
+      if (!data.associations) data.associations = {};
+      if (data.associations[name]) throw new ConfigError(`Association "${name}" already exists. Use 'update' to change it.`);
+      data.associations[name] = repoIds;
+      saveSettings(data);
+      console.log(`Created association "${name}" with ${repoIds.length} repo(s).`);
+    });
+
+  association
+    .command('update')
+    .description('Update a named association')
+    .argument('<name>', 'association name')
+    .argument('<repoIds...>', 'repo identifiers to group')
+    .action((name, repoIds) => {
+      const data = loadSettings();
+      if (!data.associations) data.associations = {};
+      if (!data.associations[name]) throw new ConfigError(`Association "${name}" not found. Use 'add' to create it.`);
+      data.associations[name] = repoIds;
+      saveSettings(data);
+      console.log(`Updated association "${name}" with ${repoIds.length} repo(s).`);
+    });
+
+  association
+    .command('remove')
+    .description('Remove a named association')
+    .argument('<name>', 'association name')
+    .action((name) => {
+      const data = loadSettings();
+      if (!data.associations || !data.associations[name]) throw new ConfigError(`Association "${name}" not found.`);
+      delete data.associations[name];
+      saveSettings(data);
+      console.log(`Removed association "${name}".`);
+    });
+
+  association
+    .command('list')
+    .description('List all associations')
+    .action(() => {
+      const data = loadSettings();
+      const assocs = data.associations || {};
+      const entries = Object.entries(assocs);
+      if (entries.length === 0) {
+        console.log('No associations configured.');
+        return;
+      }
+      for (const [name, repos] of entries) {
+        console.log(`${name}: ${repos.join(', ')}`);
       }
     });
 

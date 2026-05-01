@@ -1,25 +1,11 @@
 import { Command } from 'commander';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadSettings, saveSettings, getSetting, storeSetting, resolveRepo } from '../lib/settings.js';
 import { cloneLocal, resetToMain } from '../lib/git.js';
 import { ConfigError } from '../lib/errors.js';
-import { step, info, dim, green, bold, cyan, yellow } from '../lib/ui.js';
-
-/**
- * Formats a workspace entry for display.
- * @param {string} guid
- * @param {{ location: string, created: string, repos: string[] }} ws
- * @param {string} [lastSession]
- */
-function formatWorkspace(guid, ws, lastSession) {
-  const date = new Date(ws.created);
-  const fmt = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const repos = ws.repos.map(r => cyan(r)).join(', ');
-  const marker = guid === lastSession ? `  ${green('(last)')}` : '';
-  return `  ${dim(guid)}  ${fmt}  [${repos}]${marker}`;
-}
+import { step, info, dim, green, bold, cyan, yellow, formatWorkspaceBlock } from '../lib/ui.js';
+import { generateWorkspaceName } from '../lib/names.js';
 
 /** @param {Command} program */
 export function registerWorkspaceCommands(program) {
@@ -41,8 +27,9 @@ export function registerWorkspaceCommands(program) {
       // Resolve all repos upfront before creating anything
       const resolved = repoIds.map(id => resolveRepo(id));
 
-      const guid = crypto.randomUUID();
-      const wsPath = path.join(workspaceRoot, guid);
+      const existing = new Set(Object.keys(data.workspaces));
+      const name = generateWorkspaceName(existing);
+      const wsPath = path.join(workspaceRoot, name);
 
       let done = step(`Creating workspace in ${wsPath}`);
       fs.mkdirSync(wsPath, { recursive: true });
@@ -73,16 +60,28 @@ export function registerWorkspaceCommands(program) {
       fs.writeFileSync(path.join(wsPath, 'prompt.md'), '- workspace structure defined in workspace_map.md\n');
 
       // Record workspace
-      data.workspaces[guid] = {
+      data.workspaces[name] = {
         location: wsPath,
         created: new Date().toISOString(),
         repos: repoIds,
       };
-      data.settings.lastSession = guid;
+      data.settings.lastSession = name;
       saveSettings(data);
 
       // Output cd command for shell wrapper to eval
       console.log(`cd ${wsPath}`);
+    });
+
+  workspace
+    .command('show')
+    .description('Show details for a workspace')
+    .argument('<target>', 'guid (full or prefix) or "last"')
+    .action((target) => {
+      const data = loadSettings();
+      const guid = resolveWorkspaceId(data, target);
+      const ws = data.workspaces[guid];
+      const isLast = guid === data.settings.lastSession;
+      process.stderr.write(formatWorkspaceBlock(guid, ws, { last: isLast }) + '\n');
     });
 
   workspace
@@ -98,7 +97,8 @@ export function registerWorkspaceCommands(program) {
       entries.sort((a, b) => b[1].created.localeCompare(a[1].created));
       info(`${bold('Workspaces:')}`);
       for (const [guid, ws] of entries) {
-        process.stderr.write(formatWorkspace(guid, ws, data.settings.lastSession) + '\n');
+        const isLast = guid === data.settings.lastSession;
+        process.stderr.write(formatWorkspaceBlock(guid, ws, { last: isLast }) + '\n');
       }
     });
 
@@ -126,4 +126,66 @@ export function registerWorkspaceCommands(program) {
       saveSettings(data);
       console.log(`cd ${ws.location}`);
     });
+
+  // yoke add <repoId> — add repo to current workspace (#3)
+  program
+    .command('add')
+    .description('Add a repo to the current workspace (must be run from inside a workspace)')
+    .argument('<repoId>', 'repo identifier to add')
+    .action((repoId) => {
+      const data = loadSettings();
+      const cwd = process.cwd();
+
+      // Find the workspace that owns cwd
+      const match = Object.entries(data.workspaces).find(([, ws]) =>
+        cwd === ws.location || cwd.startsWith(ws.location + path.sep)
+      );
+      if (!match) throw new ConfigError('Not inside a workspace directory. cd into a workspace first.');
+
+      const [guid, ws] = match;
+      const { repoId: canonical, localPath } = resolveRepo(repoId);
+
+      if (ws.repos.includes(canonical)) throw new ConfigError(`Repo "${canonical}" already in workspace.`);
+
+      const dirName = canonical.replace(/\//g, '-');
+      const targetPath = path.join(ws.location, dirName);
+
+      let done = step(`Cloning ${canonical}`);
+      cloneLocal(localPath, targetPath);
+      resetToMain(targetPath);
+      done();
+
+      // Update metadata
+      ws.repos.push(canonical);
+
+      // Rewrite workspace_map.md
+      const mappings = ws.repos.map(r => `- \`./${r.replace(/\//g, '-')}\` → ${r}`);
+      fs.writeFileSync(path.join(ws.location, 'workspace_map.md'), ['# Workspace Map', '', ...mappings, ''].join('\n'));
+
+      saveSettings(data);
+      info(`Added ${canonical} to workspace ${dim(guid.slice(0, 8))}`);
+    });
+}
+
+/**
+ * Resolves a workspace target to a full guid.
+ * Accepts "last", full guid, or prefix match.
+ * @param {import('../lib/settings.js').YokeSettings} data
+ * @param {string} target
+ * @returns {string}
+ */
+function resolveWorkspaceId(data, target) {
+  if (target === 'last') {
+    const guid = data.settings.lastSession;
+    if (!guid) throw new ConfigError('No last session recorded.');
+    if (!data.workspaces[guid]) throw new ConfigError(`Workspace "${guid}" not found.`);
+    return guid;
+  }
+  // Exact match
+  if (data.workspaces[target]) return target;
+  // Prefix match
+  const matches = Object.keys(data.workspaces).filter(k => k.startsWith(target));
+  if (matches.length === 1) return matches[0];
+  if (matches.length === 0) throw new ConfigError(`Workspace "${target}" not found.`);
+  throw new ConfigError(`Ambiguous prefix "${target}" matches ${matches.length} workspaces.`);
 }

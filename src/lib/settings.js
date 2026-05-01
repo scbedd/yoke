@@ -4,7 +4,7 @@ import os from 'node:os';
 import { ConfigError } from './errors.js';
 
 /**
- * @typedef {{ settings: Record<string, string>, repos: Record<string, string>, workspaces: Record<string, { location: string, created: string, repos: string[] }> }} YokeSettings
+ * @typedef {{ settings: Record<string, string>, repos: Record<string, string>, workspaces: Record<string, { location: string, created: string, repos: string[] }>, associations?: Record<string, string[]> }} YokeSettings
  */
 
 function yokeDir() { return path.join(os.homedir(), '.yoke'); }

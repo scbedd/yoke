@@ -96,20 +96,18 @@ describe('workspace list display — NEW format', () => {
     const output = strip(stderr);
     const lines = output.split('\n');
 
-    // Find the workspace header line (has the adjective-noun name)
-    const headerIdx = lines.findIndex(l => l.match(/^\s+[a-z]+-[a-z]+\s/));
-    expect(headerIdx).toBeGreaterThan(-1);
+    // Find the box top border
+    const boxIdx = lines.findIndex(l => l.match(/^┌─+┐$/));
+    expect(boxIdx).toBeGreaterThan(-1);
 
-    // Repos should NOT be on the header line in brackets
-    expect(lines[headerIdx]).not.toContain('[');
+    // Repos should NOT be in brackets
+    const boxContent = lines.slice(boxIdx).join('\n');
+    expect(boxContent).not.toContain('[');
 
-    // Next line(s) should contain the repos
-    const repoLines = lines.slice(headerIdx + 1).filter(l => l.trim().length > 0);
-    expect(repoLines.length).toBeGreaterThan(0);
-    const allRepoText = repoLines.join(' ');
-    expect(allRepoText).toContain('Azure/azure-sdk-for-python');
-    expect(allRepoText).toContain('Azure/azure-sdk-for-js');
-    expect(allRepoText).toContain('Azure/azure-sdk-for-net');
+    // Box content should contain the repos
+    expect(boxContent).toContain('Azure/azure-sdk-for-python');
+    expect(boxContent).toContain('Azure/azure-sdk-for-js');
+    expect(boxContent).toContain('Azure/azure-sdk-for-net');
   });
 
   it('does NOT use bracket notation for repos', () => {

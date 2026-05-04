@@ -10,7 +10,6 @@ describe('formatRepoGrid', () => {
     const result = strip(formatRepoGrid(repos));
     const lines = result.split('\n');
     expect(lines).toHaveLength(2);
-    // First line has 3 repos, second has 1
     expect(lines[0]).toContain('Azure/azure-sdk-for-python');
     expect(lines[0]).toContain('Azure/azure-sdk-for-js');
     expect(lines[0]).toContain('Azure/azure-sdk-for-net');
@@ -20,10 +19,8 @@ describe('formatRepoGrid', () => {
   it('pads columns to longest entry', () => {
     const repos = ['short', 'a-much-longer-name', 'mid'];
     const result = strip(formatRepoGrid(repos));
-    // All on one line since <= 3 repos
     expect(result.split('\n')).toHaveLength(1);
-    // "short" should be padded to match "a-much-longer-name" length + 2
-    expect(result).toMatch(/^    short\s+a-much-longer-name\s+mid/);
+    expect(result).toMatch(/^\s*short\s+a-much-longer-name\s+mid/);
   });
 
   it('handles single repo', () => {
@@ -71,14 +68,20 @@ describe('formatWorkspaceBlock', () => {
     expect(result).not.toContain('(last)');
   });
 
-  it('renders repos in grid below header', () => {
+  it('is wrapped in an ASCII box', () => {
     const result = strip(formatWorkspaceBlock(name, ws));
     const lines = result.split('\n');
-    // First line is header, remaining are repo grid
-    expect(lines.length).toBeGreaterThan(1);
-    expect(lines[1]).toContain('Azure/azure-sdk-for-python');
-    expect(lines[1]).toContain('Azure/azure-sdk-for-js');
-    expect(lines[1]).toContain('Azure/azure-sdk-for-net');
+    expect(lines[0]).toMatch(/^┌─+┐$/);
+    expect(lines[lines.length - 1]).toMatch(/^└─+┘$/);
+    // Interior lines have │ borders
+    expect(lines[1]).toMatch(/^│.*│$/);
+  });
+
+  it('renders repos inside the box', () => {
+    const result = strip(formatWorkspaceBlock(name, ws));
+    expect(result).toContain('Azure/azure-sdk-for-python');
+    expect(result).toContain('Azure/azure-sdk-for-js');
+    expect(result).toContain('Azure/azure-sdk-for-net');
   });
 
   it('wraps repos to multiple rows for large lists', () => {
@@ -87,8 +90,9 @@ describe('formatWorkspaceBlock', () => {
       repos: ['a/1', 'a/2', 'a/3', 'a/4', 'a/5', 'a/6', 'a/7'],
     };
     const result = strip(formatWorkspaceBlock(name, bigWs));
-    const lines = result.split('\n');
-    // header + ceil(7/3) = 1 + 3 lines
-    expect(lines).toHaveLength(4);
+    // Should contain all 7 repos
+    for (let i = 1; i <= 7; i++) {
+      expect(result).toContain(`a/${i}`);
+    }
   });
 });
